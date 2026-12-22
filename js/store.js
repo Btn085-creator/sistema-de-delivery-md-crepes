@@ -1,14 +1,14 @@
 // Loja virtual pública
 import { getDB } from './db.js';
-import { brl, esc, digits, fmtPhone, waLink, waNumber, fmtDateTime, fmtTime, uid, timelineFor, statusLabel, DOW, parseMoney } from './util.js';
+import { kv, brl, esc, digits, fmtPhone, waLink, waNumber, fmtDateTime, fmtTime, uid, timelineFor, statusLabel, DOW, parseMoney } from './util.js';
 import { storeStatus, orderable, productImage, productOptions, productAddons, comboChoices, priceItem, priceOrder } from './pricing.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 let db, C = null;
 const CART_KEY = 'mdc_cart_v1', MY_KEY = 'mdc_my_orders', CUST_KEY = 'mdc_customer';
-let cart = JSON.parse(localStorage.getItem(CART_KEY) || '{"items":[],"notes":""}');
-const saveCart = () => { localStorage.setItem(CART_KEY, JSON.stringify(cart)); updateCartBadges(); };
+let cart = kv.get(CART_KEY, { items: [], notes: '' });
+const saveCart = () => { kv.set(CART_KEY, cart); updateCartBadges(); };
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -221,7 +221,7 @@ function updateCartBadges() {
 }
 
 let step = 'cart';
-let checkout = JSON.parse(localStorage.getItem(CUST_KEY) || '{}');
+let checkout = kv.get(CUST_KEY, {});
 function renderCart() {
   const sheet = $('#cartModal .sheet');
   const st = storeStatus(C.settings);
@@ -312,7 +312,7 @@ function renderCheckout(sheet, st) {
     const n = e.target.name;
     if (!n) { if (e.target.id === 'coNotes') { cart.notes = e.target.value; saveCart(); } return; }
     checkout[n] = e.target.value;
-    localStorage.setItem(CUST_KEY, JSON.stringify({ name: checkout.name, phone: checkout.phone, street: checkout.street, number: checkout.number, complement: checkout.complement, reference: checkout.reference, area_id: checkout.area_id }));
+    kv.set(CUST_KEY, { name: checkout.name, phone: checkout.phone, street: checkout.street, number: checkout.number, complement: checkout.complement, reference: checkout.reference, area_id: checkout.area_id });
     if (e.type === 'change' && ['fulfillment', 'payment_method_id'].includes(n)) renderCart(); else updTotals();
   };
   sheet.onclick = async (e) => {
@@ -323,20 +323,20 @@ function renderCheckout(sheet, st) {
     const local = priceOrder(payload, C);
     if (!local.ok) { $('#coErr').innerHTML = `<div class="alert err">${esc(local.errors.join('\n'))}</div>`; $('#coErr').scrollIntoView({ block: 'center' }); return; }
     btn.disabled = true; btn.textContent = 'Enviando…';
-    const waWin = waNumber(s.whatsapp) ? window.open('', '_blank') : null; // aberto no clique para não ser bloqueado
+    let waWin = null; try { waWin = waNumber(s.whatsapp) ? window.open('', '_blank') : null; } catch {} // aberto no clique para não ser bloqueado
     try {
       const res = await db.createOrder(payload);
       const msg = buildWhatsMessage(res.code, payload, local, res.total);
       const link = waNumber(s.whatsapp) ? waLink(s.whatsapp, msg) : null;
-      if (waWin && link) waWin.location.href = link;
-      const my = JSON.parse(localStorage.getItem(MY_KEY) || '[]');
+      try { if (waWin && link) waWin.location.href = link; } catch {}
+      const my = kv.get(MY_KEY, []);
       my.unshift({ code: res.code, phone: payload.customer.phone, at: new Date().toISOString() });
-      localStorage.setItem(MY_KEY, JSON.stringify(my.slice(0, 10)));
+      kv.set(MY_KEY, my.slice(0, 10));
       cart = { items: [], notes: '' }; saveCart();
       step = 'cart';
       renderDone(sheet, res, link);
     } catch (err) {
-      if (waWin) waWin.close();
+      try { waWin?.close(); } catch {}
       btn.disabled = false; btn.textContent = 'Finalizar pedido';
       $('#coErr').innerHTML = `<div class="alert err">Não foi possível registrar o pedido:\n${esc(err.message)}</div>`;
       $('#coErr').scrollIntoView({ block: 'center' });
@@ -385,7 +385,7 @@ function renderDone(sheet, res, link) {
 // ---------------- Acompanhamento ----------------
 let trackTimer = null;
 function openTrack(code = '') {
-  const my = JSON.parse(localStorage.getItem(MY_KEY) || '[]');
+  const my = kv.get(MY_KEY, []);
   const known = my.find((m) => m.code === code);
   const sheet = $('#trackModal .sheet');
   sheet.innerHTML = `
@@ -438,7 +438,7 @@ $('#menuSearch').addEventListener('input', (e) => { search = e.target.value; ren
 let deferred;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; $('#installBtn').hidden = false; });
 $('#installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('#installBtn').hidden = true; });
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol !== 'file:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {} }
 
 async function refreshCatalog() {
   C = await db.getCatalog();

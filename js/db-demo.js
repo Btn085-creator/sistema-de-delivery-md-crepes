@@ -7,20 +7,24 @@ import { uid, digits, round2, blobToDataURL, resizeImage } from './util.js';
 const KEY = 'mdc_demo_v1';
 const TABLES = ['categories', 'products', 'product_options', 'addons', 'combos', 'delivery_areas', 'payment_methods', 'orders', 'order_items', 'customers'];
 const clone = (o) => JSON.parse(JSON.stringify(o));
+let memDB = null; // usado se o navegador bloquear o localStorage
 
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch { if (memDB) return clone(memDB); }
   const db = clone(SEED);
   db.orders = []; db.order_items = []; db.customers = [];
   save(db);
   return db;
 }
 function save(db) {
+  memDB = clone(db);
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
-  catch (e) { throw new Error('Armazenamento do navegador cheio. Use imagens menores ou configure o Supabase.'); }
+  catch (e) {
+    if (e?.name === 'QuotaExceededError') throw new Error('Armazenamento do navegador cheio. Use imagens menores ou configure o Supabase.');
+  }
 }
 const catalogOf = (db) => ({
   settings: db.settings, categories: db.categories, products: db.products, product_options: db.product_options,
@@ -28,7 +32,9 @@ const catalogOf = (db) => ({
 });
 
 export function create() {
-  let session = JSON.parse(sessionStorage.getItem('mdc_demo_admin') || 'null');
+  let session = null;
+  try { session = JSON.parse(sessionStorage.getItem('mdc_demo_admin') || 'null'); } catch {}
+  const ss = (v) => { try { v ? sessionStorage.setItem('mdc_demo_admin', JSON.stringify(v)) : sessionStorage.removeItem('mdc_demo_admin'); } catch {} };
   const listeners = new Set();
   window.addEventListener('storage', (e) => { if (e.key === KEY) listeners.forEach((f) => f()); });
   const emit = () => listeners.forEach((f) => f());
@@ -81,8 +87,8 @@ export function create() {
 
     // ---- autenticação (demonstração: sem senha real) ----
     async getSession() { return session; },
-    async signIn() { session = { email: 'demo@local', demo: true }; sessionStorage.setItem('mdc_demo_admin', JSON.stringify(session)); return session; },
-    async signOut() { session = null; sessionStorage.removeItem('mdc_demo_admin'); },
+    async signIn() { session = { email: 'demo@local', demo: true }; ss(session); return session; },
+    async signOut() { session = null; ss(null); },
     async isAdmin() { return !!session; },
 
     // ---- administração ----
@@ -126,7 +132,7 @@ export function create() {
       save(db); emit(); return o;
     },
     async uploadImage(file) { requireAdmin(); return blobToDataURL(await resizeImage(file, 700, 0.78)); },
-    async resetDemo() { localStorage.removeItem(KEY); load(); emit(); },
+    async resetDemo() { try { localStorage.removeItem(KEY); } catch {} memDB = null; load(); emit(); },
   };
 }
 

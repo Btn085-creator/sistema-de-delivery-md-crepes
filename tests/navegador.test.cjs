@@ -40,6 +40,10 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? '  ✓ ' : '  ✗ '
   await page.click('#psave'); await page.waitForTimeout(300);
   await page.goto(B + 'admin.html#cardapio'); await page.waitForSelector('#atb');
   const mi = page.locator('tr[data-id="add-milho"] [data-aprice]'); await mi.fill('1,50'); await mi.press('Tab'); await page.waitForTimeout(150);
+  await page.click('#newAdd'); await page.fill('#dlgIn', 'Bacon'); await page.click('#dlg [data-a="1"]'); await page.waitForTimeout(300);
+  ok(await page.locator('#atb [data-aname]').evaluateAll((els) => els.some((e) => e.value === 'Bacon')), 'novo adicional pela caixa de diálogo da página');
+  await page.locator('#atb tr', { has: page.locator('[data-aname]') }).last().locator('[data-adel]').click(); await page.click('#dlg [data-a="1"]'); await page.waitForTimeout(300);
+  ok(!(await page.locator('#atb [data-aname]').evaluateAll((els) => els.some((e) => e.value === 'Bacon'))), 'exclusão confirmada pela caixa da página');
   await page.goto(B + 'admin.html#entrega'); await page.waitForSelector('#newArea');
   await page.fill('#naN', 'Centro'); await page.fill('#naF', '5,00'); await page.click('#newArea button'); await page.waitForTimeout(250);
   await page.fill('#npN', 'Pix'); await page.click('#newPm button'); await page.waitForTimeout(250);
@@ -162,6 +166,11 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? '  ✓ ' : '  ✗ '
   await mp.goto(B + 'admin.html#pedidos'); await mp.waitForTimeout(300); if (await mp.locator('#demoIn').count()) await mp.click('#demoIn'); await mp.waitForSelector('.order-row');
   await mp.screenshot({ path: S + 'admin-pedidos-375.png' });
   const sw2 = await mp.evaluate(() => document.documentElement.scrollWidth); ok(sw2 <= 375, 'painel sem rolagem horizontal em 375px');
+  // navegador que bloqueia o armazenamento (frames restritos)
+  const r = await browser.newContext(); await r.addInitScript(() => { for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('bloqueado', 'SecurityError'); } }); });
+  const rp = await r.newPage(); const rerr = []; rp.on('pageerror', (e) => rerr.push(e.message));
+  await rp.goto(B); await rp.waitForSelector('.prod-card'); await rp.goto(B + 'admin.html'); await rp.click('#demoIn'); await rp.waitForSelector('.kpis');
+  ok(rerr.length === 0, 'funciona com armazenamento bloqueado ' + (rerr[0] || ''));
   ok(errors.length === 0, 'sem erros de JavaScript ' + (errors.length ? JSON.stringify(errors.slice(0, 3)) : ''));
   console.log(`\n${pass} ok, ${fail} falhas`);
   await browser.close();

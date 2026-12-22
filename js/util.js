@@ -1,5 +1,12 @@
 // Utilitários comuns: moeda, datas (America/Fortaleza), escape de HTML, telefone.
 export const TZ = 'America/Fortaleza';
+
+/** localStorage que nunca quebra a página (navegação privada, frames restritos). */
+const mem = {};
+export const kv = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { mem[k] = v; } },
+};
 const OFFSET_MS = -3 * 3600e3; // Fortaleza: UTC-3, sem horário de verão
 
 const brlFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });

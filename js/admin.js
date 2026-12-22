@@ -70,6 +70,22 @@ function modal(html, cls = '') {
   m.classList.add('open'); document.body.style.overflow = 'hidden';
   return s;
 }
+// Caixas de confirmação e texto dentro da página (confirm/prompt nativos são bloqueados em alguns ambientes)
+function ask(msg, { input = false, ok = 'Confirmar', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const d = $('#dlg'), s = $('.sheet', d);
+    s.innerHTML = `<div class="sheet-body"><p style="white-space:pre-line;font-weight:700;margin:4px 0 12px">${esc(msg)}</p>
+      ${input ? '<div class="field"><input id="dlgIn" maxlength="60"></div>' : ''}</div>
+      <div class="sheet-foot"><div class="foot-row"><button class="btn btn-ghost" data-a="0">Cancelar</button><button class="btn ${danger ? 'btn-choco' : 'btn-gold'}" data-a="1" ${danger ? 'style="background:var(--danger);color:#fff"' : ''}>${esc(ok)}</button></div></div>`;
+    d.classList.add('open');
+    const done = (v) => { d.classList.remove('open'); d.onclick = null; d.onkeydown = null; resolve(v); };
+    d.onclick = (e) => { const b = e.target.closest('[data-a]'); if (e.target === d) done(input ? null : false); else if (b) done(b.dataset.a === '1' ? (input ? $('#dlgIn').value : true) : (input ? null : false)); };
+    d.onkeydown = (e) => { if (e.key === 'Enter' && input) done($('#dlgIn').value); if (e.key === 'Escape') { e.stopPropagation(); done(input ? null : false); } };
+    (input ? $('#dlgIn') : $('[data-a="1"]', s)).focus();
+  });
+}
+const askYes = (msg, ok = 'Excluir') => ask(msg, { ok, danger: true });
+
 function closeModal() { $('#modal').classList.remove('open'); document.body.style.overflow = ''; }
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
@@ -212,7 +228,7 @@ function openOrder(id) {
   s.onclick = async (e) => {
     const b = e.target.closest('[data-status]');
     if (b && b.dataset.status !== o.status) {
-      if (b.dataset.status === 'cancelado' && !confirm(`Cancelar o pedido ${o.code}?`)) return;
+      if (b.dataset.status === 'cancelado' && !(await askYes(`Cancelar o pedido ${o.code}?`, 'Cancelar pedido'))) return;
       try { await db.updateOrder(o.id, { status: b.dataset.status }); toast(`Pedido ${o.code}: ${statusLabel(b.dataset.status)}`); await loadAll(); shell(); openOrder(o.id); } catch (err) { fail(err); }
     }
     if (e.target.closest('#saveNotes')) { try { await db.updateOrder(o.id, { internal_notes: $('#inotes').value }); toast('Anotações salvas'); await loadAll(); } catch (err) { fail(err); } }
@@ -228,7 +244,7 @@ function printOrder(o) {
     <div>${esc(o.customer_name)} · ${esc(fmtPhone(o.customer_phone))}</div>
     <div>${o.fulfillment === 'entrega' && a ? `ENTREGA: ${esc(a.street)}, ${esc(a.number)} ${esc(a.complement || '')} — ${esc(o.area_name || '')}${a.reference ? '<br>Ref.: ' + esc(a.reference) : ''}` : 'RETIRADA NO LOCAL'}</div>
     <div>Pagamento: ${esc(o.payment_method)}${o.change_for ? ` (troco p/ ${brl(o.change_for)})` : ''}</div>${o.notes ? `<div>Obs.: ${esc(o.notes)}</div>` : ''}`;
-  window.print();
+  try { window.print(); } catch { toast('Impressão indisponível nesta visualização.'); }
 }
 
 // ---------------- Produtos ----------------
@@ -294,7 +310,7 @@ function produtos(el) {
       } catch (err) { fail(err); }
     }
     if (e.target.closest('[data-del]')) {
-      if (!confirm(`Excluir "${p.name}"? Esta ação não pode ser desfeita.\nDica: para tirar da loja temporariamente, desligue "Visível".`)) return;
+      if (!(await askYes(`Excluir "${p.name}"? Esta ação não pode ser desfeita.\nDica: para tirar da loja temporariamente, desligue "Visível".`))) return;
       try { await db.remove('products', p.id); toast('Produto excluído'); await refresh(); } catch (err) { fail(err); }
     }
   });
@@ -416,12 +432,12 @@ function cardapio(el) {
     if (e.target.closest('[data-cdel]')) {
       if (C.products.some((p) => p.category_id === c.id)) return toast('Mova ou exclua os produtos desta categoria antes.');
       if (C.combos.some((cb) => cb.slots.some((s) => s.category_id === c.id))) return toast('Esta categoria é usada em um combo.');
-      if (!confirm(`Excluir a categoria "${c.name}"?`)) return;
+      if (!(await askYes(`Excluir a categoria "${c.name}"?`))) return;
       try { await db.remove('categories', c.id); await refresh(); } catch (err) { fail(err); }
     }
   };
   $('#ctb').onchange = async (e) => { const c = C.categories.find((x) => x.id === e.target.closest('tr')?.dataset.id); if (c && e.target.matches('[data-cvis]')) { c.hidden = !e.target.checked; try { await db.save('categories', c); toast('Salvo'); } catch (err) { fail(err); } } };
-  $('#newAdd').onclick = async () => { const name = prompt('Nome do adicional:'); if (!name?.trim()) return; try { await db.save('addons', { id: uid(), name: name.trim(), price: null, available: true, sort: C.addons.length + 1 }); await refresh(); } catch (err) { fail(err); } };
+  $('#newAdd').onclick = async () => { const name = await ask('Nome do novo adicional:', { input: true, ok: 'Adicionar' }); if (!name?.trim()) return; try { await db.save('addons', { id: uid(), name: name.trim(), price: null, available: true, sort: C.addons.length + 1 }); await refresh(); } catch (err) { fail(err); } };
   $('#atb').onchange = async (e) => {
     const a = C.addons.find((x) => x.id === e.target.closest('tr')?.dataset.id); if (!a) return;
     if (e.target.matches('[data-aprice]')) { const v = parseMoney(e.target.value); if (e.target.value.trim() && (v == null || v < 0)) return toast('Preço inválido'); a.price = v; e.target.classList.toggle('missing', v == null); e.target.value = moneyInput(v); }
@@ -431,7 +447,7 @@ function cardapio(el) {
   };
   $('#atb').onclick = async (e) => {
     const a = C.addons.find((x) => x.id === e.target.closest('tr')?.dataset.id);
-    if (a && e.target.closest('[data-adel]') && confirm(`Excluir o adicional "${a.name}"?`)) {
+    if (a && e.target.closest('[data-adel]') && (await askYes(`Excluir o adicional "${a.name}"?`))) {
       try {
         await db.remove('addons', a.id);
         for (const p of C.products.filter((x) => x.addon_ids?.includes(a.id))) await db.save('products', { ...p, addon_ids: p.addon_ids.filter((i) => i !== a.id) });
@@ -525,7 +541,7 @@ function entrega(el) {
       else { if (!e.target.value.trim()) return toast('Nome obrigatório'); r[f] = e.target.value.trim(); }
       try { await db.save(table, r); toast('Salvo'); } catch (err) { fail(err); }
     };
-    $(tb).onclick = async (e) => { const r = list.find((x) => x.id === e.target.closest('tr')?.dataset.id); if (r && e.target.closest('[data-rm]') && confirm(`Excluir "${r.name}"?`)) { try { await db.remove(table, r.id); await refresh(); } catch (err) { fail(err); } } };
+    $(tb).onclick = async (e) => { const r = list.find((x) => x.id === e.target.closest('tr')?.dataset.id); if (r && e.target.closest('[data-rm]') && (await askYes(`Excluir "${r.name}"?`))) { try { await db.remove(table, r.id); await refresh(); } catch (err) { fail(err); } } };
   };
   tableEdit('#artb', 'delivery_areas', C.delivery_areas); tableEdit('#pmtb', 'payment_methods', C.payment_methods);
   $('#newArea').onsubmit = async (e) => { e.preventDefault(); const fee = parseMoney($('#naF').value); if (fee == null || fee < 0) return toast('Taxa inválida'); try { await db.save('delivery_areas', { id: uid(), name: $('#naN').value.trim(), fee, min_order: null, active: true }); await refresh(); } catch (err) { fail(err); } };
@@ -591,7 +607,7 @@ function config(el) {
     Object.assign(patch, imgs);
     try { await db.saveSettings(patch); toast('Configurações salvas'); await refresh(); } catch (err) { fail(err); }
   };
-  $('#resetDemo')?.addEventListener('click', async () => { if (confirm('Apagar todos os dados desta demonstração e voltar ao cardápio inicial?')) { await db.resetDemo(); await refresh(); toast('Demonstração restaurada'); } });
+  $('#resetDemo')?.addEventListener('click', async () => { if (await askYes('Apagar todos os dados desta demonstração e voltar ao cardápio inicial?', 'Restaurar')) { await db.resetDemo(); await refresh(); toast('Demonstração restaurada'); } });
 }
 
 // ---------------- Início ----------------
