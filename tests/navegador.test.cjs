@@ -1,0 +1,168 @@
+const { chromium } = require('playwright');
+const B = 'http://localhost:8080/';
+const S = require('os').tmpdir() + '/';
+let pass = 0, fail = 0;
+const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? '  ✓ ' : '  ✗ ') + m); };
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const errors = []; const waReqs = [];
+  ctx.on('request', (r) => { if (r.url().includes('wa.me')) waReqs.push(r.url()); });
+  ctx.on('weberror', (e) => errors.push(e.error().message));
+  const page = await ctx.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' && !/fonts|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  page.on('dialog', (d) => d.accept());
+
+  console.log('Loja inicial (dados pendentes)');
+  await page.goto(B); await page.waitForSelector('.prod-card');
+  ok(await page.locator('#statusBar.closed').count() === 1, 'loja começa fechada');
+  ok(await page.locator('.prod-card .price.na').count() >= 20, 'produtos sem preço mostram "Preço a definir"');
+  ok(await page.locator('#maisPedidos').isHidden(), '"Mais pedidos" oculto sem pedidos reais');
+  await page.locator('[data-product="p-trad-queijo"]').first().click();
+  ok(await page.locator('#pdAdd').isDisabled(), 'produto sem preço não pode ser adicionado');
+  await page.keyboard.press('Escape');
+
+  console.log('Painel: configurar loja');
+  await page.goto(B + 'admin.html'); await page.click('#demoIn'); await page.waitForSelector('.kpis');
+  await page.screenshot({ path: S + 'admin-dashboard-vazio.png' });
+  await page.goto(B + 'admin.html#produtos'); await page.waitForSelector('#ptb tr');
+  const setPrice = async (id, v) => { const i = page.locator(`tr[data-id="${id}"] [data-price]`); await i.fill(v); await i.press('Enter'); await page.waitForTimeout(120); };
+  await setPrice('p-trad-queijo', '8,00'); await setPrice('p-trad-pizza', '9,50'); await setPrice('p-crem-frango', '14,00'); await setPrice('p-combo-solteiro', '32,00'); await setPrice('p-doce-chocolate', '10');
+  await page.locator('tr[data-id="p-trad-pizza"] [data-flag="featured"] + span').click(); await page.waitForTimeout(100);
+  await page.locator('tr[data-id="p-doce-chocolate"] [data-flag="available"] + span').click(); await page.waitForTimeout(100);
+  // novo produto: crepe doce (para liberar o combo)
+  await page.click('#newP'); await page.fill('#pn', 'Crepe de Teste (doce)'); await page.selectOption('#pc', 'cat-crepes-doces'); await page.fill('#pp', '12');
+  await page.click('#psave'); await page.waitForTimeout(300);
+  ok(await page.locator('#ptb tr', { hasText: 'Crepe de Teste' }).count() === 1, 'produto novo cadastrado');
+  // editar opção de creme: cheddar +2
+  await page.locator('tr[data-id="p-crem-frango"] [data-edit]').click();
+  await page.locator('[data-g="0"] [data-c="3"] [data-cf="price"]').fill('2,00');
+  await page.click('#psave'); await page.waitForTimeout(300);
+  await page.goto(B + 'admin.html#cardapio'); await page.waitForSelector('#atb');
+  const mi = page.locator('tr[data-id="add-milho"] [data-aprice]'); await mi.fill('1,50'); await mi.press('Tab'); await page.waitForTimeout(150);
+  await page.goto(B + 'admin.html#entrega'); await page.waitForSelector('#newArea');
+  await page.fill('#naN', 'Centro'); await page.fill('#naF', '5,00'); await page.click('#newArea button'); await page.waitForTimeout(250);
+  await page.fill('#npN', 'Pix'); await page.click('#newPm button'); await page.waitForTimeout(250);
+  await page.fill('#npN', 'Dinheiro'); await page.check('#npC'); await page.click('#newPm button'); await page.waitForTimeout(250);
+  await page.goto(B + 'admin.html#config'); await page.waitForSelector('#s_whatsapp');
+  await page.fill('#s_whatsapp', '(85) 90000-0000'); await page.click('#saveCfg'); await page.waitForTimeout(250);
+  await page.goto(B + 'admin.html#funcionamento'); await page.click('[data-mode="open"]'); await page.waitForTimeout(250);
+  ok((await page.locator('.store-pill').textContent()).includes('Aberto'), 'loja aberta pelo painel');
+
+  console.log('Loja: pedidos');
+  await page.goto(B); await page.waitForSelector('#statusBar.open');
+  ok(await page.locator('#destaques').isVisible(), 'destaque da casa aparece');
+  ok(await page.locator('[data-product="p-doce-chocolate"].off').count() >= 1, 'produto indisponível sinalizado');
+  // 1) retirada, 1 produto
+  await page.locator('[data-product="p-trad-queijo"]').first().click(); await page.click('[data-qty="1"]');
+  ok((await page.textContent('#pdTotal')).includes('16,00'), 'preço atualiza com quantidade (2x = R$ 16,00)');
+  await page.click('#pdAdd'); await page.click('header [data-action="cart"]');
+  await page.click('#toCheckout'); await page.fill('#coName', 'Cliente Teste'); await page.fill('#coPhone', '85988887777');
+  await page.locator('.seg label', { hasText: 'Retirada' }).click(); await page.waitForTimeout(100);
+  await page.selectOption('#coPay', { label: 'Pix' });
+  const popP = ctx.waitForEvent('page', { timeout: 4000 }).catch(() => null);
+  await page.click('#placeOrder');
+  await page.waitForSelector('[data-testid="order-code"]');
+  const code1 = await page.textContent('[data-testid="order-code"]');
+  const pop = await popP; await new Promise((r) => setTimeout(r, 400));
+  const popUrl = waReqs[0] || '';
+  ok(/^MD\d{4}$/.test(code1), 'código gerado ' + code1);
+  ok(popUrl.includes('wa.me/5585900000000') && decodeURIComponent(popUrl).includes(code1), 'WhatsApp aberto com a mensagem e o código');
+  if (pop) await pop.close();
+  await page.keyboard.press('Escape');
+  // 2) entrega, vários produtos com personalização, adicional e combo
+  await page.locator('[data-product="p-crem-frango"]').first().click();
+  await page.locator('label.opt:has-text("Cheddar")').click();
+  await page.locator('[data-addons] label:has-text("Milho")').click();
+  await page.fill('#pdNotes', 'bem passado');
+  ok((await page.textContent('#pdTotal')).includes('17,50'), 'opção (+2) e adicional (+1,50) somados: R$ 17,50');
+  await page.click('#pdAdd');
+  await page.locator('[data-product="p-combo-solteiro"]').first().click();
+  await page.click('#pdAdd'); ok(await page.locator('#pdErr .alert').count() === 1, 'combo exige escolher os sabores');
+  await page.locator('[data-slot="s1"] [data-slot-inc="p-crem-frango"]').click();
+  await page.locator('[data-slot="s2"] [data-slot-inc]').first().click();
+  await page.click('#pdAdd');
+  await page.locator('[data-product="p-trad-pizza"]').first().click(); await page.click('#pdAdd');
+  await page.click('header [data-action="cart"]');
+  ok(await page.locator('.cart-item').count() === 3, 'carrinho com 3 itens');
+  await page.locator('.cart-item', { hasText: 'Pizza' }).locator('[data-cq="1"]').click();
+  await page.locator('.cart-item', { hasText: 'Pizza' }).locator('[data-del]').click();
+  ok(await page.locator('.cart-item').count() === 2, 'alterar quantidade e excluir item');
+  await page.click('#toCheckout'); await page.fill('#coName', 'Maria Entrega'); await page.fill('#coPhone', '85977776666');
+  await page.locator('.seg label', { hasText: 'Entrega' }).click(); await page.waitForTimeout(100);
+  await page.selectOption('#coArea', { label: 'Centro — R$ 5,00' }); await page.fill('#coStreet', 'Rua das Flores'); await page.fill('#coNumber', '100');
+  await page.selectOption('#coPay', { label: 'Dinheiro' }); await page.waitForTimeout(100); await page.fill('#coChange', '100');
+  ok((await page.textContent('#coTotals')).includes('54,50'), 'total com taxa de entrega: 17,50 + 32,00 + 5,00 = R$ 54,50');
+  await page.screenshot({ path: S + 'checkout-1440.png' });
+  const pop2 = ctx.waitForEvent('page', { timeout: 4000 }).catch(() => null);
+  await page.click('#placeOrder'); await page.waitForSelector('[data-testid="order-code"]', );
+  const code2 = await page.textContent('[data-testid="order-code"]');
+  const p2 = await pop2; if (p2) await p2.close();
+  ok(/^MD\d{4}$/.test(code2), 'pedido de entrega ' + code2);
+  await page.keyboard.press('Escape');
+
+  console.log('Painel: status e gestão');
+  await page.goto(B + 'admin.html#pedidos'); await page.waitForSelector('.order-row');
+  ok(await page.locator('.order-row').count() === 2, '2 pedidos no painel');
+  await page.locator('.order-row', { hasText: code2 }).click();
+  ok((await page.textContent('#modal')).includes('Creme: Cheddar'), 'personalizações visíveis no pedido');
+  await page.click('[data-status="em_preparo"]'); await page.waitForTimeout(300);
+  ok((await page.textContent('#modal .tag-s')).includes('Em preparação'), 'status alterado');
+  await page.keyboard.press('Escape');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
+  ok(dl.suggestedFilename().endsWith('.csv'), 'CSV exportado');
+  await page.goto(B + 'admin.html#dashboard'); await page.waitForSelector('.chart svg');
+  ok((await page.textContent('.kpis')).includes('70,50'), 'vendas de hoje = 16,00 + 54,50');
+  await page.screenshot({ path: S + 'admin-dashboard-1440.png', fullPage: false });
+  await page.goto(B + 'admin.html#clientes'); await page.waitForSelector('#cltb tr');
+  ok(await page.locator('#cltb tr').count() === 2, 'clientes listados');
+
+  console.log('Loja: acompanhamento e loja fechada');
+  await page.goto(B); await page.waitForSelector('.prod-card');
+  ok(await page.locator('#maisPedidos').isVisible(), '"Mais pedidos" aparece com pedidos reais');
+  await page.click('header [data-action="track"]'); await page.fill('#tCode', code2); await page.fill('#tPhone', '85977776666'); await page.click('#trackForm button');
+  await page.waitForSelector('.timeline'); ok((await page.textContent('.timeline li.current')).includes('Em preparação'), 'cliente vê a atualização do proprietário');
+  await page.fill('#tPhone', '85911112222'); await page.click('#trackForm button'); await page.waitForTimeout(200);
+  ok((await page.textContent('#trackResult')).includes('não encontrado'), 'telefone errado não vê pedido');
+  await page.keyboard.press('Escape');
+  await page.goto(B + 'admin.html#funcionamento'); await page.click('[data-mode="paused"]'); await page.waitForTimeout(200);
+  await page.goto(B); await page.waitForSelector('#statusBar.closed');
+  ok(await page.locator('.prod-card').count() > 10, 'cardápio continua visível com loja pausada');
+  await page.locator('[data-product="p-trad-queijo"]').first().click(); await page.click('#pdAdd'); await page.click('header [data-action="cart"]');
+  ok(await page.locator('#toCheckout').isDisabled(), 'finalização bloqueada com loja pausada');
+  // tentar burlar pelo console: o "servidor" demo recusa
+  const forced = await page.evaluate(async () => { const { getDB } = await import('./js/db.js'); const d = await getDB(); try { await d.createOrder({ customer: { name: 'X', phone: '85999999999' }, fulfillment: 'retirada', payment_method_id: 'x', items: [{ product_id: 'p-trad-queijo', qty: 1 }] }); return 'aceitou'; } catch (e) { return e.message; } });
+  ok(/não está recebendo/.test(forced), 'pedido forçado com loja pausada é recusado');
+  await page.goto(B + 'admin.html#funcionamento'); await page.click('[data-mode="open"]'); await page.waitForTimeout(200);
+
+  console.log('Layout');
+  await page.goto(B); await page.waitForSelector('.prod-card');
+  await page.screenshot({ path: S + 'loja-1440.png' });
+  await page.screenshot({ path: S + 'loja-1440-full.png', fullPage: true });
+  for (const w of [375, 1440]) {
+    await page.setViewportSize({ width: w, height: 812 }); await page.goto(B); await page.waitForSelector('.prod-card');
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    ok(sw <= w, `sem rolagem horizontal em ${w}px (scrollWidth ${sw})`);
+  }
+  const cols = await page.evaluate(() => 0);
+  const m = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await m.addInitScript(() => {}); const mp = await m.newPage();
+  // copia dados do contexto desktop
+  const ls = await page.evaluate(() => JSON.stringify(localStorage));
+  await mp.goto(B); await mp.evaluate((d) => { const o = JSON.parse(d); for (const k in o) localStorage.setItem(k, o[k]); }, ls); await mp.reload(); await mp.waitForSelector('.prod-card');
+  const perRow = await mp.evaluate(() => { const g = document.querySelector('#menuList .prod-grid'); return getComputedStyle(g).gridTemplateColumns.split(' ').length; });
+  ok(perRow === 2, 'celular: 2 produtos por linha');
+  ok(await mp.locator('.bottom-nav').isVisible(), 'celular: navegação inferior com carrinho');
+  await mp.screenshot({ path: S + 'loja-375.png' });
+  await mp.evaluate(() => document.getElementById('cardapio').scrollIntoView()); await mp.waitForTimeout(400);
+  await mp.screenshot({ path: S + 'cardapio-375.png' });
+  await mp.locator('[data-product="p-crem-frango"]').first().click(); await mp.waitForTimeout(400);
+  await mp.screenshot({ path: S + 'produto-375.png' });
+  await mp.keyboard.press('Escape');
+  await mp.goto(B + 'admin.html#pedidos'); await mp.waitForTimeout(300); if (await mp.locator('#demoIn').count()) await mp.click('#demoIn'); await mp.waitForSelector('.order-row');
+  await mp.screenshot({ path: S + 'admin-pedidos-375.png' });
+  const sw2 = await mp.evaluate(() => document.documentElement.scrollWidth); ok(sw2 <= 375, 'painel sem rolagem horizontal em 375px');
+  ok(errors.length === 0, 'sem erros de JavaScript ' + (errors.length ? JSON.stringify(errors.slice(0, 3)) : ''));
+  console.log(`\n${pass} ok, ${fail} falhas`);
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });

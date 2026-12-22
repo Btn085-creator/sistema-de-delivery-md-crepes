@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MD Crepes & Pastéis — Sabor que conquista!</title>
+  <meta name="description" content="Crepes, pastéis tradicionais, cremosos, especiais, doces e combos. Peça online e confirme pelo WhatsApp.">
+  <meta name="theme-color" content="#3B1F0E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/img/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/img/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="demoFlag" class="demo-flag" hidden>MODO DEMONSTRAÇÃO: os pedidos ficam salvos só neste navegador</div>
+
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="#inicio" aria-label="Início">
+        <img class="brand-logo" src="assets/img/logo.webp" alt="MD Crepes" data-bind-logo>
+        <span class="brand-name"><span data-bind="store_name">MD Crepes & Pastéis</span><small data-bind="city"></small></span>
+      </a>
+      <nav class="main-nav" aria-label="Principal">
+        <a href="#inicio">Início</a>
+        <a href="#cardapio">Cardápio</a>
+        <a href="#combos">Combos</a>
+        <a href="#sobre">Sobre</a>
+        <a href="#contato">Contato</a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-btn" data-action="track" aria-label="Minha conta / acompanhar pedido" title="Acompanhar pedido">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+        </button>
+        <button class="icon-btn" data-action="cart" aria-label="Carrinho">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20.5" r="1.3"/><circle cx="17" cy="20.5" r="1.3"/></svg>
+          <span class="badge" data-cart-count data-n="0"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="statusBar" class="status-bar" role="status"></div>
+
+  <main>
+    <section class="hero" id="inicio">
+      <div class="container">
+        <div>
+          <img class="hero-logo" src="assets/img/logo.webp" alt="MD Crepes" data-bind-logo>
+          <h1 data-bind="banner_title">Sabor que conquista!</h1>
+          <p class="lead" data-bind="banner_subtitle">Crepes, Pastéis e muito mais, feitos com carinho para você!</p>
+          <div class="hero-cta">
+            <a class="btn btn-gold" href="#cardapio">Ver cardápio</a>
+            <button class="btn btn-outline" data-action="order-now">Fazer meu pedido</button>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="hero-plate"></div>
+          <img class="hero-photo" id="heroPhoto" src="assets/img/hero-crepe.jpg" alt="">
+          <span class="choc k1"></span><span class="choc k2"></span>
+          <span class="hero-chip c1">🧀 Queijo derretido</span>
+          <span class="hero-chip c2">🍫 Feito na hora</span>
+        </div>
+      </div>
+      <svg class="drip" viewBox="0 0 1440 70" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="M0 40c60 0 80 22 120 22s50-30 100-30 60 34 110 34 40-24 90-24 70 18 120 18 50-36 110-36 60 30 110 30 50-14 100-14 60 26 110 26 60-30 110-30 70 22 120 22 40-16 90-16 60 20 120 20 50-12 80-12V70H0z"/></svg>
+    </section>
+
+    <div class="trust container">
+      <div class="trust-grid">
+        <div class="trust-card"><span class="ic">✅</span><div>Pedido confirmado<small>direto pelo WhatsApp</small></div></div>
+        <div class="trust-card"><span class="ic">💳</span><div>Pague como preferir<small>na entrega ou retirada</small></div></div>
+        <div class="trust-card"><span class="ic">🔒</span><div>Seus dados protegidos<small>usados só no seu pedido</small></div></div>
+        <div class="trust-card"><span class="ic">🎧</span><div>Atendimento de verdade<small>gente de verdade</small></div></div>
+      </div>
+    </div>
+
+    <section class="block container" id="categorias">
+      <div class="sec-head"><div><div class="eyebrow">Escolha sua delícia</div><h2>Nosso <em>cardápio</em></h2></div></div>
+      <div class="cat-grid" id="catGrid"></div>
+    </section>
+
+    <section class="block container" id="maisPedidos" hidden>
+      <div class="sec-head"><div><div class="eyebrow">Os favoritos da galera</div><h2>Mais <em>pedidos</em></h2></div></div>
+      <div class="prod-grid" id="topGrid"></div>
+    </section>
+
+    <section class="block container" id="destaques" hidden>
+      <div class="sec-head"><div><div class="eyebrow">Recomendação da casa</div><h2>Destaques da <em>casa</em></h2></div></div>
+      <div class="prod-grid" id="featGrid"></div>
+    </section>
+
+    <section class="block container" id="cardapio">
+      <div class="sec-head"><div><div class="eyebrow">Cardápio completo</div><h2>Monte seu <em>pedido</em></h2><p>Toque em um produto para escolher sabor, adicionais e quantidade.</p></div></div>
+      <div class="menu-tabs"><div class="scroller" id="menuTabs" role="tablist"></div></div>
+      <input class="menu-search" id="menuSearch" type="search" placeholder="🔎  Buscar sabor ou ingrediente…" aria-label="Buscar no cardápio">
+      <div id="menuList"></div>
+    </section>
+
+    <section class="block container" id="combos">
+      <div class="sec-head"><div><div class="eyebrow">Para dividir (ou não)</div><h2>Combos <em>especiais</em></h2><p>Você escolhe os sabores de cada item.</p></div></div>
+      <div class="prod-grid" id="comboGrid"></div>
+    </section>
+
+    <section class="block container" id="como">
+      <div class="sec-head"><div><div class="eyebrow">Simples e rápido</div><h2>Como funciona o <em>pedido</em></h2></div></div>
+      <div class="steps">
+        <div class="step"><b>Escolha</b><p>Monte seu pedido pelo cardápio, com sabores e adicionais.</p></div>
+        <div class="step"><b>Finalize</b><p>Informe entrega ou retirada e a forma de pagamento.</p></div>
+        <div class="step"><b>Confirme</b><p>Enviamos o pedido para o nosso WhatsApp com um código.</p></div>
+        <div class="step"><b>Acompanhe</b><p>Veja cada etapa do preparo com o código do pedido.</p></div>
+      </div>
+    </section>
+
+    <section class="block container" id="sobre">
+      <div class="sec-head"><div><div class="eyebrow">Sobre nós</div><h2>Feito com <em>capricho</em></h2><p data-bind="about_text"></p></div></div>
+      <div class="gallery" id="gallery"></div>
+    </section>
+
+    <section class="block container faq" id="faq">
+      <div class="sec-head"><div><div class="eyebrow">Dúvidas</div><h2>Perguntas <em>frequentes</em></h2></div></div>
+      <div id="faqList"></div>
+    </section>
+
+    <div class="container" id="contato">
+      <div class="cta-wa">
+        <div><h2>Bateu a fome?</h2><p>Monte seu pedido aqui e confirme pelo WhatsApp em poucos toques.</p></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+          <a class="btn btn-choco" href="#cardapio">Ver cardápio</a>
+          <a class="btn btn-wa" id="ctaWa" hidden target="_blank" rel="noopener">Falar no WhatsApp</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div>
+        <div class="foot-brand"><img src="assets/img/logo.webp" alt="" data-bind-logo><div><h4 data-bind="store_name">MD Crepes & Pastéis</h4><p data-bind="banner_title"></p></div></div>
+        <p style="margin-top:12px">📍 <span data-bind="address_full"></span></p>
+        <p id="footWa"></p>
+        <p id="footIg"></p>
+        <button class="btn btn-gold" id="installBtn" hidden style="margin-top:12px">📲 Instale nosso app</button>
+      </div>
+      <div><h4>Horários</h4><ul class="hours-list" id="hoursList"></ul></div>
+      <div><h4>Entrega</h4><div id="areasFoot"></div></div>
+      <div class="copy">© <span id="year"></span> <span data-bind="store_name"></span>. Preços e disponibilidade sujeitos à confirmação no WhatsApp.</div>
+    </div>
+  </footer>
+
+  <button class="btn btn-gold cart-fab" id="cartFab" data-action="cart">🛒 Ver carrinho · <span id="fabTotal"></span></button>
+
+  <nav class="bottom-nav" aria-label="Navegação">
+    <a href="#inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</a>
+    <a href="#cardapio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/></svg>Cardápio</a>
+    <button data-action="cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20.5" r="1.3"/><circle cx="17" cy="20.5" r="1.3"/></svg>Carrinho<span class="badge" data-cart-count data-n="0"></span></button>
+    <button data-action="track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Meu pedido</button>
+  </nav>
+
+  <!-- Produto -->
+  <div class="overlay" id="productModal" role="dialog" aria-modal="true" aria-labelledby="pdTitle"><div class="sheet"></div></div>
+  <!-- Carrinho / finalização -->
+  <div class="overlay right" id="cartModal" role="dialog" aria-modal="true" aria-label="Carrinho"><div class="sheet"></div></div>
+  <!-- Acompanhamento -->
+  <div class="overlay" id="trackModal" role="dialog" aria-modal="true" aria-label="Acompanhar pedido"><div class="sheet"></div></div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="js/store.js"></script>
+</body>
+</html>
